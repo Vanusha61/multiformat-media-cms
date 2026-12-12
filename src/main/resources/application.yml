@@ -1,0 +1,30 @@
+spring:
+  datasource:
+    url: ${CMS_DB_URL:jdbc:postgresql://localhost:15432/cms}
+    username: ${CMS_DB_USER:cms}
+    password: ${CMS_DB_PASSWORD:cms_local_dev}
+  jpa:
+    open-in-view: false
+    hibernate:
+      ddl-auto: validate
+  data:
+    redis:
+      host: ${CMS_REDIS_HOST:localhost}
+      port: ${CMS_REDIS_PORT:6379}
+      timeout: 3s
+  cache:
+    type: redis
+server:
+  error:
+    include-message: never
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health
+  endpoint:
+    health:
+      show-details: never
+springdoc:
+  swagger-ui:
+    path: /swagger-ui.html
