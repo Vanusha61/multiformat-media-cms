@@ -28,7 +28,9 @@ public class ContentController {
     }
     @DeleteMapping("/{id}") @ResponseStatus(HttpStatus.NO_CONTENT)
     public void delete(@PathVariable long id,Principal principal){service.delete(id,principal.getName());}
-    @PostMapping("/{id}/view") public ApiModels.ViewsResponse view(@PathVariable long id){
-        return service.recordView(id);
+    @PostMapping("/{id}/view") public ApiModels.ViewsResponse view(@PathVariable long id, jakarta.servlet.http.HttpServletRequest request){
+        // Do not trust client-supplied forwarding headers. Redis stores only a SHA-256 digest.
+        String agent=request.getHeader("User-Agent");
+        return service.recordView(id, request.getRemoteAddr()+"|"+(agent==null?"":agent.substring(0,Math.min(agent.length(),256))));
     }
 }

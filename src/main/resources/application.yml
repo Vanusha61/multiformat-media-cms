@@ -3,6 +3,9 @@ spring:
     url: ${CMS_DB_URL:jdbc:postgresql://localhost:15432/cms}
     username: ${CMS_DB_USER:cms}
     password: ${CMS_DB_PASSWORD:cms_local_dev}
+    hikari:
+      maximum-pool-size: 10
+      connection-timeout: 1000
   jpa:
     open-in-view: false
     hibernate:
@@ -11,7 +14,8 @@ spring:
     redis:
       host: ${CMS_REDIS_HOST:localhost}
       port: ${CMS_REDIS_PORT:6379}
-      timeout: 3s
+      timeout: 300ms
+      connect-timeout: 300ms
   cache:
     type: redis
 server:
@@ -21,7 +25,7 @@ management:
   endpoints:
     web:
       exposure:
-        include: health
+        include: health,metrics
   endpoint:
     health:
       show-details: never

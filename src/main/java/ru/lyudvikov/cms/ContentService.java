@@ -13,6 +13,9 @@ import org.springframework.web.server.ResponseStatusException;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import java.util.Locale;
+import java.util.Map;
+import java.util.function.Function;
+import java.util.stream.Collectors;
 
 @Service
 public class ContentService {
@@ -20,8 +23,9 @@ public class ContentService {
     private final ContentRepository contents;
     private final UserRepository users;
     private final RedisAnalytics analytics;
-    public ContentService(ContentRepository contents,UserRepository users,RedisAnalytics analytics){
-        this.contents=contents;this.users=users;this.analytics=analytics;
+    private final DbContentReader dbReader;
+    public ContentService(ContentRepository contents,UserRepository users,RedisAnalytics analytics,DbContentReader dbReader){
+        this.contents=contents;this.users=users;this.analytics=analytics;this.dbReader=dbReader;
     }
     @Transactional(readOnly=true)
     @Cacheable(cacheNames="contents",key="#id")
@@ -30,8 +34,14 @@ public class ContentService {
     public ApiModels.ContentPage list(Content.Type type,int page,int size){
         if(page<0 || size<1 || size>100) bad("page must be >=0 and size between 1 and 100");
         var pageable=PageRequest.of(page,size,Sort.by(Sort.Direction.DESC,"publishedAt").and(Sort.by(Sort.Direction.DESC,"id")));
-        var results=type==null?contents.findAll(pageable):contents.findByType(type,pageable);
-        return new ApiModels.ContentPage(results.stream().map(ApiModels.ContentResponse::from).toList(),page,size,results.getTotalElements(),results.getTotalPages());
+        var ids=contents.findPageIds(type,pageable);
+        if(ids.isEmpty()) return new ApiModels.ContentPage(java.util.List.of(),page,size,ids.getTotalElements(),ids.getTotalPages());
+        Map<Long,Content> loaded=contents.findPageContents(ids.getContent()).stream()
+            .collect(Collectors.toMap(Content::getId,Function.identity()));
+        // SQL IN does not preserve input order. Reapply the stable publishedAt/id page order.
+        var items=ids.getContent().stream().map(loaded::get).filter(java.util.Objects::nonNull)
+            .map(ApiModels.ContentResponse::from).toList();
+        return new ApiModels.ContentPage(items,page,size,ids.getTotalElements(),ids.getTotalPages());
     }
     @Transactional
     public ApiModels.ContentResponse create(ApiModels.ContentRequest request,String username){
@@ -62,11 +72,16 @@ public class ContentService {
     }
     @Transactional(readOnly=true)
     public void ensureExists(long id){if(!contents.existsById(id)) throw new ResponseStatusException(HttpStatus.NOT_FOUND,"Content not found");}
-    @Transactional
+    @Transactional(propagation=org.springframework.transaction.annotation.Propagation.NOT_SUPPORTED)
     public ApiModels.ViewsResponse recordView(long id){
-        // Keep a shared SQL row lock until Redis has recorded the view, so deletion cannot leave a ghost ranking entry.
-        contents.findForView(id).orElseThrow(()->new ResponseStatusException(HttpStatus.NOT_FOUND,"Content not found"));
+        dbReader.ensureExists(id);
         analytics.recordView(id);
+        return new ApiModels.ViewsResponse(id,analytics.views(id));
+    }
+    @Transactional(propagation=org.springframework.transaction.annotation.Propagation.NOT_SUPPORTED)
+    public ApiModels.ViewsResponse recordView(long id,String fingerprint){
+        dbReader.ensureExists(id);
+        analytics.recordView(id,fingerprint);
         return new ApiModels.ViewsResponse(id,analytics.views(id));
     }
     private Content require(long id){return contents.findById(id).orElseThrow(()->new ResponseStatusException(HttpStatus.NOT_FOUND,"Content not found"));}

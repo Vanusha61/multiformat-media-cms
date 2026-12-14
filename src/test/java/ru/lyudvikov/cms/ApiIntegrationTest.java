@@ -29,6 +29,7 @@ class ApiIntegrationTest {
     @Autowired MockMvc mvc;
     @Autowired ObjectMapper json;
     @Autowired StringRedisTemplate redis;
+    @Autowired FailSoftCacheErrorHandler cacheErrors;
 
     @Test
     void registrationAuthenticationAndValidation() throws Exception {
@@ -78,7 +79,7 @@ class ApiIntegrationTest {
             assertThat(fetched).isEqualTo(created);
             JsonNode cached = send(get("/api/contents/" + id), 200);
             assertThat(cached).isEqualTo(fetched);
-            Long cacheTtl = redis.getExpire("contents::" + id);
+            Long cacheTtl = redis.getExpire(cacheErrors.cachePrefix("contents") + id);
             assertThat(cacheTtl).as("content cache must have finite positive TTL").isPositive();
 
             input.put("title", "Updated " + type);
@@ -98,7 +99,7 @@ class ApiIntegrationTest {
             mvc.perform(delete("/api/contents/" + id).header("Authorization", owner))
                     .andExpect(status().isNoContent());
             mvc.perform(get("/api/contents/" + id)).andExpect(status().isNotFound());
-            assertThat(redis.hasKey("contents::" + id)).isFalse();
+            assertThat(redis.hasKey(cacheErrors.cachePrefix("contents") + id)).isFalse();
         }
     }
 
@@ -113,9 +114,10 @@ class ApiIntegrationTest {
                 .path("id").asLong();
         try {
             for (int i = 1; i <= 3; i++) {
-                JsonNode result = send(post("/api/contents/" + first + "/view"), 200);
+                JsonNode result = send(post("/api/contents/" + first + "/view").header("User-Agent","visitor-"+i), 200);
                 assertThat(result.path("views").asLong()).isEqualTo(i);
             }
+            assertThat(send(post("/api/contents/"+first+"/view").header("User-Agent","visitor-1"),200).path("views").asLong()).isEqualTo(3);
             send(post("/api/contents/" + second + "/view"), 200);
             assertThat(send(get("/api/analytics/" + first), 200).path("views").asLong()).isEqualTo(3);
             assertThat(redis.opsForValue().get("{cms:analytics}:views:" + first)).isEqualTo("3");

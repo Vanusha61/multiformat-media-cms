@@ -17,7 +17,7 @@ class CoreUnitTest {
     private ContentService service;
     @BeforeEach void setup(){
         contents=mock(ContentRepository.class);users=mock(UserRepository.class);
-        service=new ContentService(contents,users,mock(RedisAnalytics.class));
+        service=new ContentService(contents,users,mock(RedisAnalytics.class),new DbContentReader(contents));
     }
     private ApiModels.ContentRequest article(String text){return new ApiModels.ContentRequest(Content.Type.ARTICLE,"Article",text,null,null,null,List.of());}
     @Test void allThreeTypesEnforceSpecificFields(){

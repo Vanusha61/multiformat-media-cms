@@ -24,7 +24,7 @@ class ServiceComponentIntegrationTest {
         repository = mock(ContentRepository.class);
         users = mock(UserRepository.class);
         analytics = mock(RedisAnalytics.class);
-        service = new ContentService(repository, users, analytics);
+        service = new ContentService(repository, users, analytics, new DbContentReader(repository));
     }
 
     ApiModels.ContentRequest article(String title) {
@@ -60,9 +60,10 @@ class ServiceComponentIntegrationTest {
 
     @Test void paginationMapsStoredEntitiesAndFiltersByType() {
         Content c = existing();
-        when(repository.findAll(any(Pageable.class))).thenReturn(new PageImpl<>(List.of(c)));
-        when(repository.findByType(eq(Content.Type.ARTICLE), any(Pageable.class)))
-                .thenReturn(new PageImpl<>(List.of(c)));
+        when(repository.findPageIds(isNull(),any(Pageable.class))).thenReturn(new PageImpl<>(List.of(7L)));
+        when(repository.findPageIds(eq(Content.Type.ARTICLE), any(Pageable.class)))
+                .thenReturn(new PageImpl<>(List.of(7L)));
+        when(repository.findPageContents(List.of(7L))).thenReturn(List.of(c));
         assertEquals(1, service.list(null, 0, 20).items().size());
         assertEquals(7L, service.list(Content.Type.ARTICLE, 0, 20).items().get(0).id());
         assertThrows(ResponseStatusException.class, () -> service.list(null, 0, 0));
@@ -101,7 +102,6 @@ class ServiceComponentIntegrationTest {
         assertThrows(ResponseStatusException.class, () -> service.delete(8, "owner"));
         assertThrows(ResponseStatusException.class, () -> service.ensureExists(8));
         verifyNoInteractions(analytics);
-        when(repository.findForView(7L)).thenReturn(Optional.of(existing()));
         when(repository.existsById(7L)).thenReturn(true);
         when(analytics.views(7)).thenReturn(12L);
         service.ensureExists(7);

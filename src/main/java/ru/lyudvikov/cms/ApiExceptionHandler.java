@@ -25,6 +25,8 @@ public class ApiExceptionHandler {
     public ProblemDetail conflict(DataIntegrityViolationException ex){return ProblemDetail.forStatusAndDetail(HttpStatus.CONFLICT,"A record with these unique values already exists");}
     @ExceptionHandler(OptimisticLockingFailureException.class)
     public ProblemDetail concurrentUpdate(OptimisticLockingFailureException ex){return ProblemDetail.forStatusAndDetail(HttpStatus.CONFLICT,"Content was modified concurrently; reload and retry");}
-    @ExceptionHandler(org.springframework.data.redis.RedisConnectionFailureException.class)
+    @ExceptionHandler({org.springframework.data.redis.RedisConnectionFailureException.class,
+        org.springframework.dao.QueryTimeoutException.class,
+        org.springframework.data.redis.RedisSystemException.class})
     public ProblemDetail redisUnavailable(Exception ex){return ProblemDetail.forStatusAndDetail(HttpStatus.SERVICE_UNAVAILABLE,"Redis is temporarily unavailable");}
 }
